@@ -1,4 +1,12 @@
 {
   "version": "1",
-  "tasks": []
+  "tasks": [
+    {
+      "issue": 12,
+      "stage": "issue",
+      "commits": [
+        "a138a4e"
+      ]
+    }
+  ]
 }
