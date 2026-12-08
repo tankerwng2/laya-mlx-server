@@ -30,10 +30,10 @@ A service layer on top of [laya-mlx](https://github.com/mizorewww/laya-mlx): **H
 ```mermaid
 flowchart LR
 %% 图1 · 全景：两个门共用一颗内核
-    A["Caller: omp agent / script"] -->|"HTTP POST /v1/systemone<br/>(state + typed questions)"| S["laya-mlx-server (this repo)<br/>HTTP surface · MCP surface · shared runtime"]
+    A["Caller: omp agent / script"] -->|"网络请求 POST /v1/systemone<br/>(状态＋选择题)"| S["laya-mlx-server (this repo)<br/>两道门：网络请求口＋工具协议口<br/>共用一套内核"]
     S --> M["laya-mlx kernel (upstream)<br/>weights + one MLX forward pass"]
-    M --> R["JSON: probability per question + usage<br/>(0 output tokens)"]
-    A2["MCP client (stdio: no port, no token)"] --> S
+    M --> R["返回：每题概率＋用量<br/>(一个字也不生成)"]
+    A2["工具协议客户端<br/>(标准输入输出：不开网络入口、不要口令)"] --> S
 ```
 
 **How to read this map (3 sentences)**: ① two front doors (HTTP with bearer token, MCP over stdio) share one runtime, so weights load once and every question batch reuses them. ② The kernel in the middle belongs to upstream — this repo never forks it, so upstream syncs cannot conflict. ③ The only number you get is a probability: cheap first-pass triage, not ground truth.
@@ -41,13 +41,13 @@ flowchart LR
 ```mermaid
 flowchart TD
 %% 图2 · 主流程：校验→查常驻→一次前向，含 401/400 拒收
-    R["POST /v1/systemone arrives<br/>(state + typed questions)"] --> V{"Valid JSON · bearer token matches?"}
+    R["请求到达 POST /v1/systemone<br/>(状态＋选择题)"] --> V{"格式对吗·口令对吗?"}
     V -->|no| E4["401 / 400 — rejected before the model is touched"]
     V -->|yes| C{"Checkpoint resident in memory?<br/>(weights already loaded from a previous call?)"}
     C -->|no · first call| LD["Load weights (678 MB) — one-time cost"]
     C -->|yes| F["One forward pass<br/>noul / choice / score scored in the same batch"]
     LD --> F
-    F --> J["JSON: one probability per question + usage<br/>(0 output tokens)"]
+    F --> J["返回：每题一个概率＋用量<br/>(一个字也不生成)"]
 ```
 
 **How to read this map (3 sentences)**: ① auth and validation run before the model, so junk requests cost no GPU time. ② The first call pays the weight load; every later call reuses the resident checkpoint — warm with `/health/ready` before timing anything. ③ One exit only: probabilities, no generated text — the caller decides what a number means.
@@ -158,7 +158,7 @@ Three tools: `laya_predict`, `laya_preset` (`triage` / `email` / `guard` / `mode
 ```mermaid
 flowchart LR
 %% 图3 · MCP 接入：客户端经 uv 拉起服务，stdio 无端口
-    M["你的 agent（omp / Claude 等）"] -->|"stdio：生一个子进程（no port, no token）"| U["uv run laya-mlx-mcp<br/>cwd＝仓库根，venv 自动定位"]
+    M["你的 agent（omp / Claude 等）"] -->|"标准输入输出：生一个子进程<br/>(不开网络入口、不要口令)"| U["uv run laya-mlx-mcp<br/>cwd＝仓库根，运行环境自动定位"]
     U --> S["laya 服务<br/>权重进内存"]
     S --> T["三个工具：<br/>laya_predict / laya_preset / laya_status"]
 ```
